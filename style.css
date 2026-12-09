@@ -1,0 +1,160 @@
+:root {
+  --theme: #e77a9b;
+  --theme-dark: #c85a7e;
+  --ink: #33302e;
+  --muted: #8a8380;
+  --line: #e8e0dc;
+  --bg: #fffaf8;
+  --sun: #d64545;
+  --sat: #3b6fd4;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: "Meiryo", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "BIZ UDPGothic", "Yu Gothic UI", "Yu Gothic", sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 1.5;
+}
+button { font-family: inherit; cursor: pointer; }
+.app { max-width: 1180px; margin: 0 auto; padding: 10px 12px 28px; }
+
+/* 写真バナー */
+.banner {
+  position: relative; height: clamp(140px, 24vh, 220px);
+  border-radius: 16px; overflow: hidden; background: #f6e8e4;
+  border: 1px solid var(--line);
+}
+.banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.banner-empty {
+  height: 100%; display: flex; flex-direction: column; gap: 4px;
+  align-items: center; justify-content: center; color: var(--muted);
+  border: 2px dashed #d9c8c2; border-radius: 16px; font-size: 16px;
+  width: 100%; background: transparent; border: none; width: 100%;
+}
+.banner-empty strong { font-size: 19px; color: var(--theme-dark); }
+.banner .banner-edit {
+  position: absolute; right: 10px; bottom: 10px; z-index: 2;
+  background: rgba(255,255,255,.92); border: 1px solid var(--line);
+  border-radius: 999px; padding: 6px 14px; font-size: 14px; color: var(--ink);
+}
+
+/* 月の移動 */
+.monthnav { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 6px; }
+.monthnav h1 { font-size: clamp(24px, 4.5vw, 34px); margin: 0; letter-spacing: .02em; }
+.navbtn {
+  background: #fff; border: 2px solid var(--theme); color: var(--theme-dark);
+  border-radius: 999px; padding: 8px 16px; font-size: 16px; font-weight: 700; min-height: 48px;
+}
+.navbtn:active { background: var(--theme); color: #fff; }
+.topbar { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.textbtn { background: none; border: none; color: var(--theme-dark); font-size: 15px; text-decoration: underline; padding: 6px; }
+
+/* レイアウト */
+.layout { display: flex; gap: 16px; align-items: flex-start; }
+.cal-wrap { flex: 1; min-width: 0; }
+.weekrow, .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.weekrow div { text-align: center; font-weight: 700; font-size: 15px; padding: 2px 0; }
+.weekrow .sun { color: var(--sun); } .weekrow .sat { color: var(--sat); }
+.cell {
+  position: relative; border: 1px solid var(--line); border-radius: 10px; background: #fff;
+  min-height: clamp(46px, 8.5vh, 74px); padding: 4px 6px; text-align: left;
+  font-size: clamp(16px, 2.6vw, 20px); color: var(--ink);
+}
+.cell.other { color: #c9c2be; background: #fdfcfb; }
+.cell.sun .dnum { color: var(--sun); } .cell.sat .dnum { color: var(--sat); }
+.cell.today { border: 2px solid var(--theme); }
+.cell.selected { background: color-mix(in srgb, var(--theme) 14%, #fff); border-color: var(--theme); }
+.cell .dots { position: absolute; left: 6px; bottom: 4px; display: flex; gap: 3px; }
+.cell .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--theme); }
+.cell .evtitle { display: block; font-size: 11px; color: var(--theme-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+
+/* 誕生花 */
+.flower-strip {
+  margin-top: 8px; background: #fff; border: 1px solid var(--line); border-radius: 10px;
+  padding: 6px 12px; font-size: 14.5px; color: #5c554f; text-align: center;
+}
+.flower-strip strong { color: var(--theme-dark); }
+
+/* 今日・明日 */
+.soon { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.soon-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+.soon-card h2 { font-size: 16px; margin: 0 0 4px; color: var(--theme-dark); }
+.soon-card ul { margin: 0; padding-left: 18px; }
+.soon-card li { font-size: 15.5px; }
+.soon-card .none { color: var(--muted); font-size: 15px; }
+
+/* タイムテーブルパネル */
+.panel {
+  width: 360px; flex-shrink: 0; background: #fff; border: 1px solid var(--line);
+  border-radius: 16px; padding: 14px; position: sticky; top: 10px;
+  max-height: calc(100vh - 20px); overflow-y: auto;
+}
+.panel h2 { margin: 0 0 6px; font-size: 20px; }
+.panel .closebtn { display: none; }
+.untimed { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.untimed .chip {
+  background: color-mix(in srgb, var(--theme) 16%, #fff); color: var(--ink);
+  border-radius: 8px; padding: 4px 10px; font-size: 14.5px; border: 1px solid var(--theme);
+}
+.tt { position: relative; border-top: 1px solid var(--line); margin-top: 8px; overflow: hidden; }
+.tt .hour { position: absolute; left: 0; width: 100%; border-top: 1px dashed #eee3de; font-size: 12px; color: var(--muted); }
+.tt .hour span { position: relative; top: -8px; background: #fff; padding-right: 4px; }
+.tt .band {
+  position: absolute; border-radius: 5px; background: var(--theme); color: #fff;
+  font-size: 11.5px; line-height: 1.25; padding: 2px 4px; overflow: hidden; border: none; text-align: left;
+}
+.evlist { margin-top: 12px; }
+.evlist h3, .formbox h3 { font-size: 16.5px; margin: 10px 0 6px; }
+.evrow { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; }
+.evrow .grow { flex: 1; min-width: 0; }
+.evrow .t { font-weight: 700; font-size: 15.5px; }
+.evrow .s { font-size: 13.5px; color: var(--muted); }
+.smallbtn { background: #fff; border: 1.5px solid var(--theme); color: var(--theme-dark); border-radius: 8px; padding: 5px 10px; font-size: 14px; }
+.smallbtn.danger { border-color: #d98a8a; color: #b23c3c; }
+.primarybtn { background: var(--theme); color: #fff; border: none; border-radius: 10px; padding: 11px 18px; font-size: 16.5px; font-weight: 700; width: 100%; min-height: 50px; }
+.formbox label { display: block; font-size: 14.5px; font-weight: 700; margin: 8px 0 3px; }
+.formbox input[type="text"], .formbox input[type="date"], .formbox input[type="time"], .formbox textarea {
+  width: 100%; font-size: 16.5px; padding: 9px 10px; border: 1.5px solid var(--line); border-radius: 9px; font-family: inherit; background: #fff;
+}
+.timerow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.histchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.histchip { background: #fff; border: 1.5px solid var(--theme); color: var(--theme-dark); border-radius: 999px; padding: 6px 13px; font-size: 15px; }
+.hint { font-size: 13.5px; color: var(--muted); }
+
+/* 設定 */
+.settings { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-top: 10px; }
+.settings h2 { margin-top: 0; }
+.swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+.swatch { display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: none; font-size: 13.5px; color: var(--ink); }
+.swatch .circle { width: 46px; height: 46px; border-radius: 50%; border: 3px solid transparent; }
+.swatch.sel .circle { border-color: #555; }
+.preview {
+  position: relative; height: 180px; border-radius: 14px; overflow: hidden;
+  border: 1px solid var(--line); background: #f6e8e4; touch-action: none; cursor: grab;
+}
+.preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.preview .drag-hint { position: absolute; left: 8px; bottom: 8px; background: rgba(255,255,255,.9); border-radius: 6px; padding: 2px 8px; font-size: 12.5px; color: #555; }
+input[type="range"] { width: 100%; accent-color: var(--theme); height: 36px; }
+.btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.btnrow .primarybtn { width: auto; }
+.histmanage .evrow .t { font-weight: 400; }
+.msg { color: var(--theme-dark); font-size: 14.5px; min-height: 1.4em; }
+
+.backdrop { display: none; }
+@media (max-width: 900px) {
+  .layout { display: block; }
+  .panel {
+    position: fixed; top: 0; right: 0; height: 100dvh; max-height: none; z-index: 40;
+    width: min(92vw, 380px); border-radius: 0; transform: translateX(105%);
+    transition: transform .25s ease; box-shadow: -6px 0 24px rgba(0,0,0,.15);
+  }
+  .panel.open { transform: translateX(0); }
+  .panel .closebtn {
+    display: inline-block; float: right; background: #fff; border: 1.5px solid var(--line);
+    border-radius: 8px; padding: 5px 12px; font-size: 15px;
+  }
+  .backdrop.show { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 30; }
+  .soon { grid-template-columns: 1fr; }
+}
