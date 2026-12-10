@@ -25,7 +25,7 @@ interface AppState {
 
 const THEMES: Record<string, { name: string; color: string; dark: string }> = {
   sakura: { name: 'さくら色', color: '#e77a9b', dark: '#c85a7e' },
-  mizuiro: { name: '水色', color: '#56a8d8', dark: '#357ca9' },
+  mizuiro: { name: '空色', color: '#56a8d8', dark: '#2f89c1' },
   wakaba: { name: '若葉色', color: '#7cb668', dark: '#578a45' },
   himawari: { name: 'ひまわり色', color: '#e9a13b', dark: '#b97a1d' },
   budou: { name: 'ぶどう色', color: '#9b7bc0', dark: '#75589c' },
@@ -96,12 +96,11 @@ function render() {
 }
 
 function bannerHtml(): string {
-  if (state.photo) {
-    return `<div class="banner"><img src="${state.photo}" alt="好きな写真" style="${photoStyle(state.photoX, state.photoY, state.photoZoom)}">
-      <button class="banner-edit" data-act="settings">写真を変える・位置を直す</button></div>`;
+  if(state.photo){
+    return `<div class="banner" data-act="settings" role="button" aria-label="写真の設定を開く"><img src="${state.photo}" alt="好きな写真" style="${photoStyle(state.photoX, state.photoY, state.photoZoom)}"></div>';    
   }
   return `<div class="banner"><button class="banner-empty" data-act="settings">
-    <strong>＋ 好きな写真を入れる</strong><span>押すと設定が開きます</span></button></div>`;
+  <strong>＋ 好きな写真を入れる</strong><span>押すと設定が開きます</span></button></div>`;    
 }
 
 function homeHtml(): string {
