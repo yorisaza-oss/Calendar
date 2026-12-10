@@ -97,7 +97,7 @@ function render() {
 
 function bannerHtml(): string {
   if(state.photo){
-    return `<div class="banner" data-act="settings" role="button" aria-label="写真の設定を開く"><img src="${state.photo}" alt="好きな写真" style="${photoStyle(state.photoX, state.photoY, state.photoZoom)}"></div>';    
+    return `<div class="banner" data-act="settings" role="button" aria-label="写真の設定を開く"><img src="${state.photo}" alt="好きな写真" style="${photoStyle(state.photoX, state.photoY, state.photoZoom)}"></div>`;    
   }
   return `<div class="banner"><button class="banner-empty" data-act="settings">
   <strong>＋ 好きな写真を入れる</strong><span>押すと設定が開きます</span></button></div>`;    
