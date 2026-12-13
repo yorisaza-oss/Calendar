@@ -2,7 +2,7 @@ import './style.css';
 import { flowerOf } from './flowers';
 
 // かれんだー（通知なしPWA）
-// データはすべてこの端末の localStorage に保存される。サーバー送信は一切しない。
+// データはこの端末の localStorage に保存される。天気の取得時だけ、設定した地域の緯度・経度（検索時は市区町村名）を Open-Meteo に送る。
 
 export interface CalEvent {
   id: string;
@@ -21,6 +21,12 @@ interface AppState {
   photoY: number; // 0-100
   photoZoom: number; // 1-3
   hiddenHistory: string[]; // 履歴から隠した予定名
+  weatherPlace: WeatherPlace | null; // 天気を表示する地域（未設定なら表示しない）
+}
+interface WeatherPlace {
+  name: string;
+  lat: number;
+  lon: number;
 }
 
 const THEMES: Record<string, { name: string; color: string; dark: string }> = {
@@ -34,7 +40,7 @@ const THEMES: Record<string, { name: string; color: string; dark: string }> = {
 
 const KEY = 'mother-calendar-pwa-v1';
 const defaultState = (): AppState => ({
-  events: [], theme: 'sakura', photo: null, photoX: 50, photoY: 50, photoZoom: 1, hiddenHistory: [],
+  events: [], theme: 'sakura', photo: null, photoX: 50, photoY: 50, photoZoom: 1, hiddenHistory: [], weatherPlace: null,
 });
 function load(): AppState {
   try {
@@ -86,6 +92,146 @@ function photoStyle(x: number, y: number, z: number): string {
   return `object-position:${x}% ${y}%;transform:scale(${z});`;
 }
 
+// ---------- 今日の天気（Open-Meteo、地域は設定画面で手動設定） ----------
+interface WeatherCache {
+  date: string;
+  placeName: string;
+  lat: number;
+  lon: number;
+  code: number;
+  tmax: number;
+  tmin: number;
+  precip: number | null;
+  fetchedAt: number;
+}
+const WEATHER_CACHE_KEY = 'mother-calendar-weather-cache-v1';
+function weatherLabel(code: number): { emoji: string; label: string } {
+  if (code === 0) return { emoji: '☀️', label: '晴れ' };
+  if (code === 1) return { emoji: '🌤️', label: 'ほぼ晴れ' };
+  if (code === 2) return { emoji: '⛅', label: '曇りがち' };
+  if (code === 3) return { emoji: '☁️', label: '曇り' };
+  if (code === 45 || code === 48) return { emoji: '🌫️', label: '霧' };
+  if (code >= 51 && code <= 57) return { emoji: '🌦️', label: '霧雨' };
+  if (code >= 61 && code <= 67) return { emoji: '🌧️', label: '雨' };
+  if (code >= 71 && code <= 77) return { emoji: '🌨️', label: '雪' };
+  if (code >= 80 && code <= 82) return { emoji: '🌦️', label: 'にわか雨' };
+  if (code === 85 || code === 86) return { emoji: '🌨️', label: 'にわか雪' };
+  if (code >= 95) return { emoji: '⛈️', label: '雷雨' };
+  return { emoji: '🌡️', label: '天気' };
+}
+function loadWeatherCache(): WeatherCache | null {
+  try {
+    const raw = localStorage.getItem(WEATHER_CACHE_KEY);
+    return raw ? (JSON.parse(raw) as WeatherCache) : null;
+  } catch { return null; }
+}
+function weatherText(c: WeatherCache): string {
+  const w = weatherLabel(c.code);
+  const precip = c.precip != null ? `　降水確率${Math.round(c.precip)}%` : '';
+  const stale = c.date !== todayStr() ? '（前回の情報）' : '';
+  return `今日の天気（${esc(c.placeName)}）${w.emoji} ${w.label}　最高${Math.round(c.tmax)}°／最低${Math.round(c.tmin)}°${precip}${stale}`;
+}
+function cacheMatchesPlace(c: WeatherCache | null, place: WeatherPlace): c is WeatherCache {
+  return !!c && c.lat === place.lat && c.lon === place.lon;
+}
+function weatherStripHtml(): string {
+  const place = state.weatherPlace;
+  if (!place) return '';
+  const cache = loadWeatherCache();
+  const initial = cacheMatchesPlace(cache, place)
+    ? weatherText(cache)
+    : `今日の天気（${esc(place.name)}）を取得しています…`;
+  return `<div class="weather-strip" id="weather-strip">${initial}</div>`;
+}
+async function updateWeatherStrip() {
+  const place = state.weatherPlace;
+  const el = document.getElementById('weather-strip');
+  if (!place || !el) return;
+  const cache = loadWeatherCache();
+  // 今日の分を30分以内に取得済みなら、再取得しない
+  if (cacheMatchesPlace(cache, place) && cache.date === todayStr() && Date.now() - cache.fetchedAt < 30 * 60 * 1000) {
+    el.innerHTML = weatherText(cache);
+    return;
+  }
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}`
+      + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
+      + '&timezone=Asia%2FTokyo&forecast_days=1';
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json() as {
+      daily?: {
+        weather_code?: number[];
+        temperature_2m_max?: number[];
+        temperature_2m_min?: number[];
+        precipitation_probability_max?: (number | null)[];
+      };
+    };
+    const d = data.daily;
+    if (!d || d.weather_code?.[0] == null || d.temperature_2m_max?.[0] == null || d.temperature_2m_min?.[0] == null) {
+      throw new Error('unexpected response');
+    }
+    const fresh: WeatherCache = {
+      date: todayStr(), placeName: place.name, lat: place.lat, lon: place.lon,
+      code: d.weather_code[0], tmax: d.temperature_2m_max[0], tmin: d.temperature_2m_min[0],
+      precip: d.precipitation_probability_max?.[0] ?? null, fetchedAt: Date.now(),
+    };
+    try { localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(fresh)); } catch { /* 保存できなくても表示は続ける */ }
+    // 取得中に画面が切り替わっていたら、今の帯にだけ反映する
+    const cur = document.getElementById('weather-strip');
+    if (cur && state.weatherPlace && state.weatherPlace.lat === place.lat && state.weatherPlace.lon === place.lon) {
+      cur.innerHTML = weatherText(fresh);
+    }
+  } catch {
+    const cur = document.getElementById('weather-strip');
+    if (!cur) return;
+    const c = loadWeatherCache();
+    cur.innerHTML = cacheMatchesPlace(c, place) ? weatherText(c) : '天気を取得できませんでした';
+  }
+}
+// 設定画面での地域検索の候補
+let weatherCandidates: WeatherPlace[] = [];
+async function searchWeatherPlace() {
+  const input = document.getElementById('weather-q') as HTMLInputElement | null;
+  const results = document.getElementById('weather-results');
+  if (!input || !results) return;
+  const q = input.value.trim();
+  if (!q) { results.innerHTML = '<p class="hint">市区町村名を入れてください。</p>'; return; }
+  results.innerHTML = '<p class="hint">探しています…</p>';
+  try {
+    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=ja&format=json`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json() as {
+      results?: { name: string; latitude: number; longitude: number; admin1?: string; country?: string }[];
+    };
+    const found = data.results ?? [];
+    if (!found.length) {
+      weatherCandidates = [];
+      results.innerHTML = '<p class="hint">見つかりませんでした。市区町村名を変えてお試しください。</p>';
+      return;
+    }
+    weatherCandidates = found.map((r) => ({
+      name: r.admin1 && r.admin1 !== r.name ? `${r.name}（${r.admin1}）` : r.name,
+      lat: r.latitude, lon: r.longitude,
+    }));
+    results.innerHTML = weatherCandidates.map((c, i) =>
+      `<button class="placebtn" data-place-idx="${i}">${esc(c.name)}</button>`).join('');
+    results.querySelectorAll<HTMLElement>('[data-place-idx]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const picked = weatherCandidates[Number(el.dataset.placeIdx)];
+        if (!picked) return;
+        state.weatherPlace = picked;
+        save(); render();
+        msg(`天気の地域を「${picked.name}」に設定しました`);
+      });
+    });
+  } catch {
+    weatherCandidates = [];
+    results.innerHTML = '<p class="hint">うまく探せませんでした。電波の良いところで、もう一度お試しください。</p>';
+  }
+}
+
 // ---------- 描画 ----------
 function render() {
   const theme = THEMES[state.theme] ?? THEMES.sakura;
@@ -93,11 +239,12 @@ function render() {
   document.documentElement.style.setProperty('--theme-dark', theme.dark);
   app.innerHTML = showSettings ? settingsHtml() : homeHtml();
   bind();
+  if (!showSettings) void updateWeatherStrip();
 }
 
 function bannerHtml(): string {
   if(state.photo){
-    return `<div class="banner" data-act="settings" role="button" aria-label="写真の設定を開く"><img src="${state.photo}" alt="好きな写真" style="${photoStyle(state.photoX, state.photoY, state.photoZoom)}"></div>`;    
+    return `<div class="banner" data-act="settings" role="button" aria-label="写真の設定を開く"><img src="${state.photo}" alt="好きな写真" style="${photoStyle(state.photoX, state.photoY, state.photoZoom)}"></div>`;
   }
   return `<div class="banner"><button class="banner-empty" data-act="settings">
   <strong>＋ 好きな写真を入れる</strong><span>押すと設定が開きます</span></button></div>`;    
@@ -139,9 +286,10 @@ function homeHtml(): string {
     <div class="cal-wrap">
       <div class="weekrow"><div class="sun">日</div><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div class="sat">土</div></div>
       <div class="grid">${cells}</div>
+      ${weatherStripHtml()}
       <div class="flower-strip">🌸 今日は何の花？ <strong>${esc(fl.name)}</strong>（花言葉：${esc(fl.language)}）</div>
       <div class="soon">${soonCard('今日の予定', today)}${soonCard('明日の予定', addDays(today, 1))}</div>
-      <div class="topbar"><button class="textbtn" data-act="settings">⚙ 設定（色・写真・履歴・保存）</button></div>
+      <div class="topbar"><button class="textbtn" data-act="settings">⚙ 設定（色・写真・天気・履歴・保存）</button></div>
     </div>
     ${panelHtml()}
   </div>
@@ -248,9 +396,6 @@ function settingsHtml(): string {
   const histRows = visible.map((h) => `
     <div class="evrow"><div class="grow"><div class="t">${esc(h.title)}</div></div>
     <button class="smallbtn" data-hide="${esc(h.title)}">履歴から消す</button></div>`).join('');
-  const hiddenRows = state.hiddenHistory.map((t) => `
-    <div class="evrow"><div class="grow"><div class="t">${esc(t)}</div></div>
-    <button class="smallbtn" data-restore="${esc(t)}">履歴に戻す</button></div>`).join('');
   return `
   <div class="settings">
     <h2>⚙ 設定</h2>
@@ -263,11 +408,20 @@ function settingsHtml(): string {
         写真を選ぶ<input type="file" id="photo-file" accept="image/*" hidden></label>
     </div>
     <p class="hint">写真はホーム画面のいちばん上に大きく表示されます（カレンダーの背景にはなりません）。写真はこの端末の中だけに保存されます。</p>
+    <h3>天気の地域</h3>
+    ${state.weatherPlace
+      ? `<p class="weather-current">いまの地域：<strong>${esc(state.weatherPlace.name)}</strong>
+         <button class="smallbtn danger" data-act="weather-clear">天気を表示しない</button></p>`
+      : '<p class="hint">地域を設定すると、カレンダーの下に今日の天気が表示されます。</p>'}
+    <div class="weather-search">
+      <input type="text" id="weather-q" placeholder="市区町村名（例：横浜市）" aria-label="市区町村名">
+      <button class="smallbtn" data-act="weather-search">探す</button>
+    </div>
+    <div id="weather-results"></div>
     <div class="histmanage">
       <h3>履歴の管理</h3>
       <p class="hint">履歴から消しても、入力済みの予定は消えません。</p>
       ${histRows || '<p class="hint">表示中の履歴はありません</p>'}
-      ${hiddenRows ? `<h3>隠れている履歴</h3>${hiddenRows}` : ''}
     </div>
     <h3>データの保存・引っ越し</h3>
     <p class="hint">予定・設定・写真を1つのファイルに書き出せます。機種変更のときは、新しい端末で読み込んでください。</p>
@@ -333,11 +487,9 @@ function bind() {
       save(); render();
     });
   });
-  app.querySelectorAll<HTMLElement>('[data-restore]').forEach((el) => {
-    el.addEventListener('click', () => {
-      state.hiddenHistory = state.hiddenHistory.filter((t) => t !== el.dataset.restore);
-      save(); render();
-    });
+  const weatherQ = document.getElementById('weather-q') as HTMLInputElement | null;
+  weatherQ?.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') { ev.preventDefault(); void searchWeatherPlace(); }
   });
   const photoFile = document.getElementById('photo-file') as HTMLInputElement | null;
   photoFile?.addEventListener('change', () => {
@@ -400,6 +552,8 @@ function handleAction(act: string) {
   } else if (act === 'photo-remove') {
     if (confirm('写真を消しますか？')) { state.photo = null; save(); render(); }
   } else if (act === 'export') exportData();
+  else if (act === 'weather-search') void searchWeatherPlace();
+  else if (act === 'weather-clear') { state.weatherPlace = null; save(); render(); }
 }
 
 function saveEvent() {
