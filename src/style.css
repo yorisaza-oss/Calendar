@@ -34,11 +34,6 @@ button { font-family: inherit; cursor: pointer; }
   width: 100%; background: transparent; border: none; width: 100%;
 }
 .banner-empty strong { font-size: 19px; color: var(--theme-dark); }
-.banner .banner-edit {
-  position: absolute; right: 10px; bottom: 10px; z-index: 2;
-  background: rgba(255,255,255,.92); border: 1px solid var(--line);
-  border-radius: 999px; padding: 6px 14px; font-size: 14px; color: var(--ink);
-}
 
 /* 月の移動 */
 .monthnav { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 6px; }
@@ -54,11 +49,12 @@ button { font-family: inherit; cursor: pointer; }
 /* レイアウト */
 .layout { display: flex; gap: 16px; align-items: flex-start; }
 .cal-wrap { flex: 1; min-width: 0; }
-.weekrow, .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.weekrow, .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .weekrow div { text-align: center; font-weight: 700; font-size: 15px; padding: 2px 0; }
 .weekrow .sun { color: var(--sun); } .weekrow .sat { color: var(--sat); }
 .cell {
-  position: relative; border: 1px solid var(--line); border-radius: 10px; background: #fff;
+  position: relative; min-width: 0; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 10px; background: #fff;
   min-height: clamp(46px, 8.5vh, 74px); padding: 4px 6px; text-align: left;
   font-size: clamp(16px, 2.6vw, 20px); color: var(--ink);
 }
@@ -76,6 +72,25 @@ button { font-family: inherit; cursor: pointer; }
   padding: 6px 12px; font-size: 14.5px; color: #5c554f; text-align: center;
 }
 .flower-strip strong { color: var(--theme-dark); }
+
+/* 今日の天気 */
+.weather-strip {
+  margin-top: 8px; background: #fff; border: 1px solid var(--line); border-radius: 10px;
+  padding: 6px 12px; font-size: 15.5px; color: #5c554f; text-align: center;
+}
+.weather-current { font-size: 16px; margin: 6px 0; }
+.weather-current strong { color: var(--theme-dark); }
+.weather-search { display: flex; gap: 8px; margin-top: 6px; }
+.weather-search input[type="text"] {
+  flex: 1; min-width: 0; font-size: 16.5px; padding: 9px 10px;
+  border: 1.5px solid var(--line); border-radius: 9px; font-family: inherit; background: #fff;
+}
+.weather-search .smallbtn { padding: 8px 18px; font-size: 15.5px; white-space: nowrap; }
+.placebtn {
+  display: block; width: 100%; text-align: left; margin-top: 6px;
+  background: #fff; border: 1.5px solid var(--theme); color: var(--ink);
+  border-radius: 10px; padding: 10px 14px; font-size: 16px; min-height: 48px;
+}
 
 /* 今日・明日 */
 .soon { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
