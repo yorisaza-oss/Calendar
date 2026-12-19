@@ -130,6 +130,10 @@ let viewMonth = now.getMonth(); // 0-11
 let selectedDate = todayStr();
 let panelOpen = false;
 let showSettings = false;
+// 横スワイプ用：次の描画でカレンダーをどちら側から滑らせるか（1回だけ使う）
+let slideDir: 'from-right' | 'from-left' | null = null;
+// スワイプ直後に発生するクリックを無効にするための旗
+let suppressClick = false;
 let editingId: string | null = null;
 // 設定画面での写真調整の下書き
 let draft = { x: 50, y: 50, zoom: 1 };
@@ -335,6 +339,9 @@ function homeHtml(): string {
       : '<span class="none">予定はありません</span>';
     return `<div class="soon-card"><h2>${label}（${jpDate(date)}）</h2>${items}</div>`;
   };
+  // 月移動直後だけスライド用クラスを付け、使い終わったら消す（毎回アニメーションしないため）
+  const gridCls = slideDir ? `grid slide-${slideDir}` : 'grid';
+  slideDir = null;
   return `
   ${bannerHtml()}
   <div class="monthnav">
@@ -345,7 +352,7 @@ function homeHtml(): string {
   <div class="layout">
     <div class="cal-wrap">
       <div class="weekrow"><div class="sun">日</div><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div class="sat">土</div></div>
-      <div class="grid">${cells}</div>
+      <div class="${gridCls}">${cells}</div>
       ${weatherStripHtml()}
       <div class="flower-strip">🌸 今日は何の花？ <strong>${esc(fl.name)}</strong>（花言葉：${esc(fl.language)}）</div>
       <div class="soon">${soonCard('今日の予定', today)}${soonCard('明日の予定', addDays(today, 1))}</div>
@@ -507,6 +514,7 @@ function msg(text: string) {
 function bind() {
   app.querySelectorAll<HTMLElement>('[data-date]').forEach((el) => {
     el.addEventListener('click', () => {
+      if (suppressClick) return; // スワイプ直後のクリックで日付が開かないように
       selectedDate = el.dataset.date!;
       const d = new Date(selectedDate + 'T00:00:00');
       viewYear = d.getFullYear(); viewMonth = d.getMonth();
@@ -514,7 +522,10 @@ function bind() {
     });
   });
   app.querySelectorAll<HTMLElement>('[data-act]').forEach((el) => {
-    el.addEventListener('click', () => handleAction(el.dataset.act!));
+    el.addEventListener('click', () => {
+      if (suppressClick) return; // スワイプ直後のクリックを無効にする
+      handleAction(el.dataset.act!);
+    });
   });
   app.querySelectorAll<HTMLElement>('[data-edit]').forEach((el) => {
     el.addEventListener('click', () => { editingId = el.dataset.edit!; panelOpen = true; render(); });
@@ -590,6 +601,48 @@ function bind() {
     preview.addEventListener('pointerup', stop);
     preview.addEventListener('pointercancel', stop);
   }
+  bindSwipe();
+}
+
+// ---------- 横スワイプで月移動 ----------
+// カレンダー部分（.cal-wrap）の上で指を左右に払うと前月・次月へ。
+// touch-action: pan-y（CSS側）で縦スクロールはブラウザに任せ、横の動きだけをここで判定する。
+function bindSwipe() {
+  const area = app.querySelector<HTMLElement>('.cal-wrap');
+  if (!area) return; // 設定画面にはカレンダーがないので何もしない
+  let start: { x: number; y: number } | null = null;
+  area.addEventListener('touchstart', (ev) => {
+    // 設定画面・日付パネルが開いているときや、2本指以上のときは反応しない
+    if (showSettings || panelOpen || ev.touches.length !== 1) { start = null; return; }
+    const t = ev.changedTouches[0];
+    start = { x: t.clientX, y: t.clientY };
+  }, { passive: true });
+  area.addEventListener('touchmove', (ev) => {
+    if (ev.touches.length > 1) start = null; // 途中で2本指になったら中止
+  }, { passive: true });
+  area.addEventListener('touchend', (ev) => {
+    if (!start || showSettings || panelOpen) { start = null; return; }
+    const t = ev.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    start = null;
+    // 横に60px以上、かつ縦の動きの1.5倍以上横に動いたときだけスワイプとみなす
+    // （縦スクロールのつもりの操作で月が変わらないようにするため）
+    if (Math.abs(dx) < 60 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
+    // 指を離した直後に発生するクリックで日付が開かないよう、短時間だけ無効にする
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 400);
+    moveMonth(dx < 0 ? 1 : -1); // 左へ払う＝次の月、右へ払う＝前の月
+  }, { passive: true });
+  area.addEventListener('touchcancel', () => { start = null; }, { passive: true });
+}
+
+// 月を delta か月分ずらして再描画する（ボタンとスワイプの共通処理）
+function moveMonth(delta: number) {
+  const d = new Date(viewYear, viewMonth + delta, 1);
+  viewYear = d.getFullYear(); viewMonth = d.getMonth();
+  slideDir = delta > 0 ? 'from-right' : 'from-left';
+  render();
 }
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 function applyDraftToPreview() {
@@ -599,8 +652,7 @@ function applyDraftToPreview() {
 
 function handleAction(act: string) {
   if (act === 'prev' || act === 'next') {
-    const d = new Date(viewYear, viewMonth + (act === 'prev' ? -1 : 1), 1);
-    viewYear = d.getFullYear(); viewMonth = d.getMonth(); render();
+    moveMonth(act === 'prev' ? -1 : 1);
   } else if (act === 'close-panel') { panelOpen = false; render(); }
   else if (act === 'settings') {
     draft = { x: state.photoX, y: state.photoY, zoom: state.photoZoom };
