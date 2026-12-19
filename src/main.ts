@@ -325,10 +325,10 @@ function homeHtml(): string {
     const cls = ['cell', d.getDay() === 0 ? 'sun' : '', d.getDay() === 6 ? 'sat' : '', hol ? 'holiday' : '',
       d.getMonth() !== viewMonth ? 'other' : '', ds === today ? 'today' : '', ds === selectedDate ? 'selected' : ''].join(' ');
     // 予定名がある日は予定名を優先し、祝日名は省略する（日付の赤色は残る）
-    const firstTitle = evs.length ? `<span class="evtitle">${esc(evs[0].title)}</span>`
-      : hol ? `<span class="holname">${esc(hol)}</span>` : '';
+    const holLine = hol ? `<span class="holname">${esc(hol)}</span>` : '';
+　　const firstTitle = evs.length ? `<span class="evtitle">${esc(evs[0].title)}</span>` : '';
     const dots = evs.length ? `<span class="dots">${evs.slice(0, 3).map(() => '<span class="dot"></span>').join('')}</span>` : '';
-    cells += `<button class="${cls}" data-date="${ds}"><span class="dnum">${d.getDate()}</span>${firstTitle}${dots}</button>`;
+    cells += `<button class="${cls}" data-date="${ds}"><span class="dnum">${d.getDate()}</span>${holLine}${firstTitle}${dots}</button>`;
   }
   const t = new Date();
   const fl = flowerOf(t.getMonth() + 1, t.getDate());
