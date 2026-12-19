@@ -178,5 +178,5 @@ input[type="range"] { width: 100%; accent-color: var(--theme); height: 36px; }
 
 /* 祝日 */
 .cell.holiday .dnum { color: var(--sun); }
-.cell .holname { display: block; font-size: 11px; color: var(--sun); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.cell .holname { display: block; max-width: calc(100% + 6px); margin: 1px -3px 0; font-size: 9px; letter-spacing: -0.5px; color: var(--sun); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panel-holiday { color: var(--sun); font-size: 16px; }
