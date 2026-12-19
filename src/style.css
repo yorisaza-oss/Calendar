@@ -48,7 +48,9 @@ button { font-family: inherit; cursor: pointer; }
 
 /* レイアウト */
 .layout { display: flex; gap: 16px; align-items: flex-start; }
-.cal-wrap { flex: 1; min-width: 0; }
+/* touch-action: pan-y … 縦スクロールはブラウザに任せ、横スワイプだけをJSで判定する。
+   overflow: hidden … スライドアニメーション中にはみ出した分で横スクロールバーが出ないように */
+.cal-wrap { flex: 1; min-width: 0; touch-action: pan-y; overflow: hidden; }
 .weekrow, .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .weekrow div { text-align: center; font-weight: 700; font-size: 15px; padding: 2px 0; }
 .weekrow .sun { color: var(--sun); } .weekrow .sat { color: var(--sat); }
@@ -180,3 +182,19 @@ input[type="range"] { width: 100%; accent-color: var(--theme); height: 36px; }
 .cell.holiday .dnum { color: var(--sun); }
 .cell .holname { display: block; max-width: calc(100% + 6px); margin: 1px -3px 0; font-size: 9px; letter-spacing: -0.5px; color: var(--sun); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panel-holiday { color: var(--sun); font-size: 16px; }
+
+/* 月移動時のスライド（横スワイプ・前月/次月ボタンの両方で使う） */
+.grid.slide-from-right { animation: slide-from-right .25s ease-out; }
+.grid.slide-from-left { animation: slide-from-left .25s ease-out; }
+@keyframes slide-from-right {
+  from { transform: translateX(28px); opacity: .35; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes slide-from-left {
+  from { transform: translateX(-28px); opacity: .35; }
+  to { transform: translateX(0); opacity: 1; }
+}
+/* 動きを減らす設定の端末ではアニメーションしない */
+@media (prefers-reduced-motion: reduce) {
+  .grid.slide-from-right, .grid.slide-from-left { animation: none; }
+}
