@@ -7,7 +7,8 @@ import { flowerOf } from './flowers';
 export interface CalEvent {
   id: string;
   title: string;
-  date: string; // YYYY-MM-DD
+  date: string; // YYYY-MM-DD（始まりの日）
+  endDate?: string; // YYYY-MM-DD（終わりの日、数日続く予定のみ）
   start: string; // HH:MM or ''
   end: string; // HH:MM or ''
   memo: string;
@@ -66,6 +67,62 @@ function jpDate(s: string): string {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
 
+// 数日続く予定かどうか・その日に含まれるか
+const isRange = (e: CalEvent) => !!e.endDate && e.endDate > e.date;
+const covers = (e: CalEvent, date: string) => e.date <= date && date <= (e.endDate && e.endDate > e.date ? e.endDate : e.date);
+function periodText(e: CalEvent): string {
+  if (!isRange(e)) return '';
+  const f = (x: string) => { const d = new Date(x + 'T00:00:00'); return `${d.getMonth() + 1}月${d.getDate()}日`; };
+  return `${f(e.date)}〜${f(e.endDate!)}`;
+}
+
+// ---------- 日本の祝日（アプリ内で計算、通信なし） ----------
+const holidayCache = new Map<number, Map<string, string>>();
+function holidaysOf(year: number): Map<string, string> {
+  const hit = holidayCache.get(year);
+  if (hit) return hit;
+  const map = new Map<string, string>();
+  const put = (m: number, d: number, name: string) => map.set(`${year}-${pad(m)}-${pad(d)}`, name);
+  // 固定日
+  put(1, 1, '元日'); put(2, 11, '建国記念の日'); put(2, 23, '天皇誕生日');
+  put(4, 29, '昭和の日'); put(5, 3, '憲法記念日'); put(5, 4, 'みどりの日'); put(5, 5, 'こどもの日');
+  put(8, 11, '山の日'); put(11, 3, '文化の日'); put(11, 23, '勤労感謝の日');
+  // ハッピーマンデー（第n月曜日）
+  const nthMonday = (m: number, n: number) => {
+    const first = new Date(year, m - 1, 1).getDay();
+    return 1 + ((8 - first) % 7) + (n - 1) * 7;
+  };
+  put(1, nthMonday(1, 2), '成人の日');
+  put(7, nthMonday(7, 3), '海の日');
+  put(9, nthMonday(9, 3), '敬老の日');
+  put(10, nthMonday(10, 2), 'スポーツの日');
+  // 春分・秋分（1980〜2099年で使える近似式）
+  const equinox = (base: number) => Math.floor(base + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+  put(3, equinox(20.8431), '春分の日');
+  put(9, equinox(23.2488), '秋分の日');
+  // 国民の休日（祝日に挟まれた平日）
+  for (const key of [...map.keys()]) {
+    const mid = addDays(key, 1);
+    if (!map.has(mid) && map.has(addDays(key, 2))) {
+      const dow = new Date(mid + 'T00:00:00').getDay();
+      if (dow !== 0 && dow !== 6) map.set(mid, '国民の休日');
+    }
+  }
+  // 振替休日（日曜と重なった祝日は、次に来る祝日でない日に移る）
+  for (const key of [...map.keys()].sort()) {
+    if (new Date(key + 'T00:00:00').getDay() === 0) {
+      let sub = addDays(key, 1);
+      while (map.has(sub)) sub = addDays(sub, 1);
+      map.set(sub, '振替休日');
+    }
+  }
+  holidayCache.set(year, map);
+  return map;
+}
+function holidayName(date: string): string | undefined {
+  return holidaysOf(Number(date.slice(0, 4))).get(date);
+}
+
 // ---------- 画面状態 ----------
 const now = new Date();
 let viewYear = now.getFullYear();
@@ -80,7 +137,7 @@ let draft = { x: 50, y: 50, zoom: 1 };
 const app = document.getElementById('app')!;
 
 function eventsOn(date: string): CalEvent[] {
-  return state.events.filter((e) => e.date === date)
+  return state.events.filter((e) => covers(e, date))
     .sort((a, b) => (a.start || '99') .localeCompare(b.start || '99'));
 }
 function historyItems(): CalEvent[] {
@@ -260,9 +317,12 @@ function homeHtml(): string {
     const d = new Date(gridStart); d.setDate(gridStart.getDate() + i);
     const ds = ymd(d);
     const evs = eventsOn(ds);
-    const cls = ['cell', d.getDay() === 0 ? 'sun' : '', d.getDay() === 6 ? 'sat' : '',
+    const hol = holidayName(ds);
+    const cls = ['cell', d.getDay() === 0 ? 'sun' : '', d.getDay() === 6 ? 'sat' : '', hol ? 'holiday' : '',
       d.getMonth() !== viewMonth ? 'other' : '', ds === today ? 'today' : '', ds === selectedDate ? 'selected' : ''].join(' ');
-    const firstTitle = evs.length ? `<span class="evtitle">${esc(evs[0].title)}</span>` : '';
+    // 予定名がある日は予定名を優先し、祝日名は省略する（日付の赤色は残る）
+    const firstTitle = evs.length ? `<span class="evtitle">${esc(evs[0].title)}</span>`
+      : hol ? `<span class="holname">${esc(hol)}</span>` : '';
     const dots = evs.length ? `<span class="dots">${evs.slice(0, 3).map(() => '<span class="dot"></span>').join('')}</span>` : '';
     cells += `<button class="${cls}" data-date="${ds}"><span class="dnum">${d.getDate()}</span>${firstTitle}${dots}</button>`;
   }
@@ -271,7 +331,7 @@ function homeHtml(): string {
   const soonCard = (label: string, date: string) => {
     const evs = eventsOn(date);
     const items = evs.length
-      ? `<ul>${evs.map((e) => `<li>${e.start ? esc(e.start) + ' ' : ''}${esc(e.title)}</li>`).join('')}</ul>`
+      ? `<ul>${evs.map((e) => `<li>${e.start ? esc(e.start) + ' ' : ''}${esc(e.title)}${isRange(e) ? `（${periodText(e)}）` : ''}</li>`).join('')}</ul>`
       : '<span class="none">予定はありません</span>';
     return `<div class="soon-card"><h2>${label}（${jpDate(date)}）</h2>${items}</div>`;
   };
@@ -319,7 +379,7 @@ function panelHtml(): string {
   }).join('');
   const rows = evs.map((e) => `
     <div class="evrow"><div class="grow"><div class="t">${esc(e.title)}</div>
-    <div class="s">${e.start ? esc(e.start) + (e.end ? '〜' + esc(e.end) : '') : '時間なし'}${e.memo ? ' ・ ' + esc(e.memo) : ''}</div></div>
+    <div class="s">${isRange(e) ? periodText(e) + ' ・ ' : ''}${e.start ? esc(e.start) + (e.end ? '〜' + esc(e.end) : '') : '時間なし'}${e.memo ? ' ・ ' + esc(e.memo) : ''}</div></div>
     <button class="smallbtn" data-edit="${e.id}">直す</button>
     <button class="smallbtn danger" data-del="${e.id}">消す</button></div>`).join('');
   const hist = historyItems();
@@ -330,8 +390,8 @@ function panelHtml(): string {
   return `
   <aside class="panel ${panelOpen ? 'open' : ''}">
     <button class="closebtn" data-act="close-panel">閉じる ✕</button>
-    <h2>${jpDate(selectedDate)}</h2>
-    ${untimed.length ? `<div class="untimed">${untimed.map((e) => `<button class="chip" data-edit="${e.id}">🕐 ${esc(e.title)}</button>`).join('')}</div>` : ''}
+    <h2>${jpDate(selectedDate)}${holidayName(selectedDate) ? ` <span class="panel-holiday">${esc(holidayName(selectedDate)!)}</span>` : ''}</h2>
+    ${untimed.length ? `<div class="untimed">${untimed.map((e) => `<button class="chip" data-edit="${e.id}">🕐 ${esc(e.title)}${isRange(e) ? `（${periodText(e)}）` : ''}</button>`).join('')}</div>` : ''}
     <div class="tt" style="height:${height}px">${hours}${bands}</div>
     <div class="evlist"><h3>この日の予定</h3>${rows || '<p class="hint">予定はありません</p>'}</div>
     <div class="formbox">
@@ -340,6 +400,9 @@ function panelHtml(): string {
       <input type="text" id="f-title" value="${ed ? esc(ed.title) : ''}" placeholder="例：病院、買い物">
       <label>日付</label>
       <input type="date" id="f-date" value="${ed ? ed.date : selectedDate}">
+      <label>終わりの日（数日続く予定だけ）</label>
+      <input type="date" id="f-enddate" value="${ed && ed.endDate ? ed.endDate : ''}">
+      <p class="hint">数日続く予定は、終わりの日を選んでください。1日だけの予定は空欄のままで大丈夫です。</p>
       <div class="timerow">
         <div><label>開始（任意）</label><input type="time" id="f-start" value="${ed ? esc(ed.start) : ''}"></div>
         <div><label>終了（任意）</label><input type="time" id="f-end" value="${ed ? esc(ed.end) : ''}"></div>
@@ -559,18 +622,21 @@ function handleAction(act: string) {
 function saveEvent() {
   const title = (document.getElementById('f-title') as HTMLInputElement).value.trim();
   const date = (document.getElementById('f-date') as HTMLInputElement).value;
+  const endDateRaw = (document.getElementById('f-enddate') as HTMLInputElement).value;
   const start = (document.getElementById('f-start') as HTMLInputElement).value;
   const end = (document.getElementById('f-end') as HTMLInputElement).value;
   const memo = (document.getElementById('f-memo') as HTMLTextAreaElement).value.trim();
   if (!title) { alert('予定の名前を入れてください'); return; }
   if (!date) { alert('日付を選んでください'); return; }
   if (start && end && toMin(end) <= toMin(start)) { alert('終了は開始より後の時間にしてください'); return; }
+  if (endDateRaw && endDateRaw < date) { alert('終わりの日は、日付と同じか後の日にしてください'); return; }
+  const endDate = endDateRaw && endDateRaw > date ? endDateRaw : undefined;
   if (editingId) {
     const e = state.events.find((x) => x.id === editingId);
-    if (e) Object.assign(e, { title, date, start, end, memo, updatedAt: Date.now() });
+    if (e) Object.assign(e, { title, date, endDate, start, end, memo, updatedAt: Date.now() });
     editingId = null;
   } else {
-    state.events.push({ id: crypto.randomUUID(), title, date, start, end, memo, updatedAt: Date.now() });
+    state.events.push({ id: crypto.randomUUID(), title, date, endDate, start, end, memo, updatedAt: Date.now() });
   }
   // 同じ予定名が履歴で隠れていたら、再入力を機に戻す
   state.hiddenHistory = state.hiddenHistory.filter((t) => t !== title);
